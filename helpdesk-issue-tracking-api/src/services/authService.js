@@ -28,7 +28,12 @@ async function login({ email, password }) {
   email = requireString(email, 'email', { min: 5, max: 254 }).toLowerCase();
   password = requireString(password, 'password', { min: 1, max: 128 });
 
-  const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+  const result = await db.query(
+  `SELECT id, name, email, password_hash, role
+   FROM users
+   WHERE email = $1`,
+  [email]
+);
   const user = result.rows[0];
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     throw new HttpError(401, 'Invalid email or password.');
@@ -37,7 +42,10 @@ async function login({ email, password }) {
   const token = jwt.sign(
     { sub: String(user.id), role: user.role },
     jwtSecret,
-    { expiresIn: jwtExpiresIn }
+   {
+  expiresIn: jwtExpiresIn,
+  algorithm: 'HS256'
+}
   );
   return {
     token,
