@@ -14,7 +14,9 @@ const authenticate = asyncHandler(async (req, res, next) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, jwtSecret);
+    payload = jwt.verify(token, jwtSecret, {
+  algorithms: ['HS256']
+});
   } catch {
     throw new HttpError(401, 'Token is invalid or expired.');
   }
