@@ -1,2 +1,0 @@
-My first ticket handling file
-Another ticket: Payment failed
