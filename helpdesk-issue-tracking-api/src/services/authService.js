@@ -1,7 +1,12 @@
+
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../db/pool');
-const { jwtSecret, jwtExpiresIn, bcryptRounds } = require('../config/env');
+const {
+  jwtSecret,
+  jwtExpiresIn,
+  bcryptRounds
+} = require('../config/env');
 const HttpError = require('../utils/httpError');
 const { requireString } = require('../utils/validators');
 
@@ -15,13 +20,23 @@ async function register({ name, email, password }) {
   }
 
   const passwordHash = await bcrypt.hash(password, bcryptRounds);
-  const result = await db.query(
-    `INSERT INTO users (name, email, password_hash)
-     VALUES ($1, $2, $3)
-     RETURNING id, name, email, role, created_at`,
-    [name, email, passwordHash]
-  );
-  return result.rows[0];
+
+  try {
+    const result = await db.query(
+      `INSERT INTO users (name, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id, name, email, role, created_at`,
+      [name, email, passwordHash]
+    );
+
+    return result.rows[0];
+  } catch (error) {
+    if (error.code === '23505') {
+      throw new HttpError(409, 'An account with this email already exists.');
+    }
+
+    throw error;
+  }
 }
 
 async function login({ email, password }) {
@@ -29,12 +44,14 @@ async function login({ email, password }) {
   password = requireString(password, 'password', { min: 1, max: 128 });
 
   const result = await db.query(
-  `SELECT id, name, email, password_hash, role
-   FROM users
-   WHERE email = $1`,
-  [email]
-);
+    `SELECT id, name, email, password_hash, role
+     FROM users
+     WHERE email = $1`,
+    [email]
+  );
+
   const user = result.rows[0];
+
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     throw new HttpError(401, 'Invalid email or password.');
   }
@@ -42,16 +59,22 @@ async function login({ email, password }) {
   const token = jwt.sign(
     { sub: String(user.id), role: user.role },
     jwtSecret,
-   {
-  expiresIn: jwtExpiresIn,
-  algorithm: 'HS256'
-}
+    {
+      expiresIn: jwtExpiresIn,
+      algorithm: 'HS256'
+    }
   );
+
   return {
     token,
     tokenType: 'Bearer',
     expiresIn: jwtExpiresIn,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role }
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role
+    }
   };
 }
 
