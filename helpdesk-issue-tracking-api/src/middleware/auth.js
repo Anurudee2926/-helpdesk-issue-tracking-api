@@ -1,3 +1,4 @@
+
 const jwt = require('jsonwebtoken');
 const { jwtSecret } = require('../config/env');
 const HttpError = require('../utils/httpError');
@@ -6,25 +7,36 @@ const db = require('../db/pool');
 
 const authenticate = asyncHandler(async (req, res, next) => {
   const header = req.headers.authorization || '';
-  const [scheme, token] = header.split(' ');
+  const [scheme, token, ...extra] = header.trim().split(/\s+/);
 
-  if (scheme !== 'Bearer' || !token) {
+  if (scheme !== 'Bearer' || !token || extra.length > 0) {
     throw new HttpError(401, 'Provide a valid Bearer token.');
   }
 
   let payload;
+
   try {
     payload = jwt.verify(token, jwtSecret, {
-  algorithms: ['HS256']
-});
+      algorithms: ['HS256']
+    });
   } catch {
     throw new HttpError(401, 'Token is invalid or expired.');
+  }
+
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    typeof payload.sub !== 'string' ||
+    !/^\d+$/.test(payload.sub)
+  ) {
+    throw new HttpError(401, 'Token payload is invalid.');
   }
 
   const result = await db.query(
     'SELECT id, name, email, role FROM users WHERE id = $1',
     [payload.sub]
   );
+
   if (result.rowCount === 0) {
     throw new HttpError(401, 'User account no longer exists.');
   }
@@ -36,8 +48,14 @@ const authenticate = asyncHandler(async (req, res, next) => {
 function authorize(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
-      return next(new HttpError(403, 'You do not have permission to perform this action.'));
+      return next(
+        new HttpError(
+          403,
+          'You do not have permission to perform this action.'
+        )
+      );
     }
+
     next();
   };
 }
